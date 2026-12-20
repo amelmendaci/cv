@@ -1,0 +1,5 @@
+# Le guide d'examen est la propriété d'Anthropic : ne pas le publier.
+guide/
+# Examens générés (contiennent les réponses).
+exams/
+__pycache__/

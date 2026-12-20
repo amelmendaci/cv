@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CCAR-F – Examen blanc</title>
+<style>
+:root{--bg:#faf9f5;--fg:#1f1e1d;--mut:#6b6a68;--card:#fff;--line:#e3e1da;--acc:#c15f3c;--ok:#2e7d4f;--ko:#b3261e;--warn:#b7791f}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,sans-serif}
+.wrap{max-width:1100px;margin:0 auto;padding:16px;display:grid;grid-template-columns:1fr 240px;gap:20px}
+@media(max-width:800px){.wrap{grid-template-columns:1fr}}
+header{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);z-index:5}
+header .in{max-width:1100px;margin:0 auto;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+#timer{font-variant-numeric:tabular-nums;font-weight:700;font-size:1.2rem}#timer.low{color:var(--ko)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px;margin-bottom:14px}
+.scen{border-left:4px solid var(--acc)}.scen h3{margin:0 0 6px}.tag{font-size:.8rem;color:var(--mut)}
+.opt{display:flex;gap:10px;padding:12px;border:1px solid var(--line);border-radius:8px;margin:8px 0;cursor:pointer;background:#fff}
+.opt:hover{border-color:var(--acc)}.opt.sel{border-color:var(--acc);background:#fbefe9}
+.opt.right{border-color:var(--ok);background:#e9f6ee}.opt.wrong{border-color:var(--ko);background:#fdecea}
+.opt b{min-width:1.4em}.why{font-size:.9rem;color:var(--mut);margin-top:4px}
+button{font:inherit;padding:9px 16px;border-radius:8px;border:1px solid var(--line);background:#fff;cursor:pointer}
+button.pri{background:var(--acc);color:#fff;border-color:var(--acc)}button:disabled{opacity:.4;cursor:default}
+.nav{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.nav button{padding:6px 0;font-size:.85rem}.nav .done{background:#fbefe9;border-color:var(--acc)}
+.nav .cur{outline:2px solid var(--fg)}.nav .flag{box-shadow:inset 0 -4px 0 var(--warn)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.sp{flex:1}
+table{border-collapse:collapse;width:100%}td,th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}
+.bar{height:10px;background:var(--line);border-radius:5px;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc)}
+.big{font-size:2.6rem;font-weight:800}.pass{color:var(--ok)}.fail{color:var(--ko)}
+.hide{display:none}.badge{display:inline-block;background:#fff4d6;color:var(--warn);border-radius:6px;padding:1px 8px;font-size:.8rem}
+</style>
+</head>
+<body>
+<header><div class="in"><strong>CCAR-F · Examen blanc</strong><span id="prog" class="tag"></span><span id="timer"></span></div></header>
+<div id="app" class="wrap"></div>
+<script id="exam" type="application/json">__EXAM_JSON__</script>
+<script>
+const EXAM = JSON.parse(document.getElementById('exam').textContent);
+const Q = EXAM.questions, N = Q.length, KEY = 'ccarf-' + EXAM.meta.created;
+const S = Object.assign({ans:{}, flag:{}, i:0, start:null, done:false, finish:null}, JSON.parse(localStorage.getItem(KEY) || '{}'));
+const limit = EXAM.meta.time_limit_min * 60, $ = s => document.querySelector(s), app = $('#app');
+const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+const esc = t => String(t).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+let tick;
+
+function remaining(){ return Math.max(0, limit - Math.floor((Date.now() - S.start)/1000)); }
+function fmt(s){ const h=Math.floor(s/3600), m=Math.floor(s%3600/60); return (h?h+':':'')+String(m).padStart(h?2:1,'0')+':'+String(s%60).padStart(2,'0'); }
+
+function intro(){
+  app.innerHTML = `<div class="card" style="grid-column:1/-1"><h2>Claude Certified Architect – Foundations</h2>
+  <p>${N} questions à choix unique · ${EXAM.meta.time_limit_min} minutes · score de passage ${EXAM.meta.passing_scaled} / 1000 (estimé).</p>
+  <p>Scénarios de cet examen :</p><ul>${Object.entries(EXAM.scenarios).map(([k,s])=>`<li>Scénario ${k} – ${esc(s.name)}</li>`).join('')}</ul>
+  <p class="tag">Conditions réelles : pas de notes, pas de documentation, pas de Claude. Les explications ne s'affichent qu'après la remise. Votre progression est sauvegardée dans ce navigateur.</p>
+  <button class="pri" id="go">Commencer</button></div>`;
+  $('#go').onclick = () => { S.start = Date.now(); save(); run(); };
+}
+
+function run(){
+  clearInterval(tick);
+  tick = setInterval(() => { const r = remaining(); $('#timer').textContent = fmt(r); $('#timer').className = r < 600 ? 'low' : ''; if(!r) finish(); }, 500);
+  render();
+}
+
+function render(){
+  const q = Q[S.i], sc = EXAM.scenarios[q.scenario], first = S.i === 0 || Q[S.i-1].scenario !== q.scenario;
+  $('#prog').textContent = `Question ${S.i+1} / ${N} · ${Object.keys(S.ans).length} répondues`;
+  app.innerHTML = `<main>
+    <div class="card scen"><h3>Scénario ${q.scenario} – ${esc(sc.name)}</h3><div>${esc(sc.text)}</div></div>
+    <div class="card"><div class="tag">Question ${S.i+1}</div><p>${esc(q.stem)}</p>
+    ${q.options.map((o,j)=>`<div class="opt ${S.ans[S.i]===j?'sel':''}" data-j="${j}"><b>${'ABCD'[j]}.</b><span>${esc(o.text)}</span></div>`).join('')}
+    <div class="row"><button id="fl">${S.flag[S.i]?'Retirer le marquage':'Marquer pour révision'}</button><span class="sp"></span>
+    <button id="pv" ${S.i?'':'disabled'}>Précédente</button>
+    ${S.i<N-1?'<button class="pri" id="nx">Suivante</button>':'<button class="pri" id="sub">Terminer l\'examen</button>'}</div></div></main>
+    <aside><div class="card"><div class="nav">${Q.map((_,k)=>`<button data-k="${k}" class="${S.ans[k]!==undefined?'done':''} ${S.flag[k]?'flag':''} ${k===S.i?'cur':''}">${k+1}</button>`).join('')}</div>
+    <p class="tag">Orange = répondue · soulignée = marquée</p><button id="sub2" style="width:100%">Remettre l'examen</button></div></aside>`;
+  app.querySelectorAll('.opt').forEach(e => e.onclick = () => { S.ans[S.i] = +e.dataset.j; save(); render(); });
+  app.querySelectorAll('.nav button').forEach(e => e.onclick = () => { S.i = +e.dataset.k; save(); render(); });
+  $('#fl').onclick = () => { S.flag[S.i] = !S.flag[S.i]; save(); render(); };
+  $('#pv').onclick = () => { S.i--; save(); render(); };
+  if($('#nx')) $('#nx').onclick = () => { S.i++; save(); render(); };
+  const ask = () => { const u = N - Object.keys(S.ans).length, f = Object.values(S.flag).filter(Boolean).length;
+    if(confirm(`Remettre l'examen ?\n${u} sans réponse, ${f} marquée(s).`)) finish(); };
+  if($('#sub')) $('#sub').onclick = ask; $('#sub2').onclick = ask;
+}
+
+function finish(){ clearInterval(tick); S.done = true; S.finish = Date.now(); save(); results(); }
+
+function results(){
+  $('#timer').textContent = ''; $('#prog').textContent = 'Résultats';
+  const by = {}; let ok = 0;
+  Q.forEach((q,i) => { const d = by[q.domain] ||= {n:0,c:0}; d.n++; if(S.ans[i] !== undefined && 'ABCD'[S.ans[i]] === q.answer){ d.c++; ok++; } });
+  const pct = ok / N, scaled = Math.round(100 + 900 * pct), pass = scaled >= EXAM.meta.passing_scaled;
+  const used = Math.min(limit, Math.floor(((S.finish||Date.now()) - S.start)/1000));
+  app.innerHTML = `<div style="grid-column:1/-1"><div class="card"><div class="big ${pass?'pass':'fail'}">${scaled} / 1000 – ${pass?'RÉUSSI':'ÉCHEC'}</div>
+  <p>${ok} / ${N} bonnes réponses (${Math.round(pct*100)} %) · temps utilisé ${fmt(used)} sur ${fmt(limit)}.</p>
+  <p class="tag">Le score est une estimation linéaire (100 + 900 × % de réussite) : Anthropic utilise un scaling équivalent entre formes d'examen non publié. Visez ≥ 75 % pour de la marge.</p></div>
+  <div class="card"><h3>Par domaine</h3><table>${Object.keys(EXAM.domains).map(d => { const x = by[d] || {n:0,c:0}, p = x.n ? Math.round(100*x.c/x.n) : 0;
+    return `<tr><td>${d}. ${esc(EXAM.domains[d])}</td><td style="width:90px">${x.c}/${x.n}</td><td style="width:35%"><div class="bar"><i style="width:${p}%"></i></div></td><td style="width:50px">${p}%</td></tr>`; }).join('')}</table></div>
+  <div class="card row"><label><input type="checkbox" id="onlyw"> Seulement les erreurs / sans réponse / marquées</label><span class="sp"></span><button id="again">Recommencer cet examen</button></div>
+  <div id="rev"></div></div>`;
+  const draw = () => { const only = $('#onlyw').checked;
+    $('#rev').innerHTML = Q.map((q,i) => { const a = S.ans[i], right = a !== undefined && 'ABCD'[a] === q.answer;
+      if(only && right && !S.flag[i]) return '';
+      return `<div class="card"><div class="tag">Q${i+1} · Scénario ${q.scenario} · Domaine ${q.domain} · TS ${q.task_statement} – ${esc(EXAM.task_statements[q.task_statement])}
+      ${q.flagged?' <span class="badge">question jugée douteuse par le vérificateur</span>':''}${S.flag[i]?' <span class="badge">marquée</span>':''}</div><p>${esc(q.stem)}</p>
+      ${q.options.map((o,j) => `<div class="opt ${'ABCD'[j]===q.answer?'right':(a===j?'wrong':'')}"><b>${'ABCD'[j]}.</b><span>${esc(o.text)}${a===j?' <em>(votre réponse)</em>':''}<div class="why">${esc(o.rationale)}</div></span></div>`).join('')}
+      ${a===undefined?'<p class="fail">Sans réponse.</p>':''}</div>`; }).join(''); };
+  $('#onlyw').onchange = draw; draw();
+  $('#again').onclick = () => { localStorage.removeItem(KEY); location.reload(); };
+}
+
+S.done ? results() : (S.start ? run() : intro());
+</script>
+</body>
+</html>
